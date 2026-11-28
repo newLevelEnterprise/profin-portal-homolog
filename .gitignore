@@ -1,0 +1,8 @@
+node_modules/
+supabase/.temp/
+coverage/
+_site/
+test-results/
+playwright-report/
+.DS_Store
+*.log

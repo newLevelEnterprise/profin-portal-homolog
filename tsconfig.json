@@ -1,0 +1,56 @@
+{
+  // Type checking WITHOUT a build step. There is no bundler in this project and
+  // the browser runs the .js files as they are in git, so types
+  // are expressed in JSDoc and verified here with checkJs.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+
+    // Deixa um teste importar um módulo puro de supabase/functions/_shared com
+    // a extensão .ts, como o Deno exige. Sem isso, a única forma de cobrir essa
+    // lógica com teste seria duplicá-la em src/ — e regra duplicada diverge.
+    // Não há risco de emitir nada: noEmit está ligado e o
+    // projeto não tem build step. O arquivo importado entra no grafo e passa a
+    // ser checado; o resto de supabase/functions continua fora (ver exclude).
+    "allowImportingTsExtensions": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  },
+
+  // ── The migration list ──────────────────────────────────────────────────
+  //
+  // Everything listed here is type-checked and must stay at zero errors.
+  //
+  // The legacy files in the repo root are NOT listed yet: they are ~12k lines
+  // written before any type checking existed, and adding them wholesale would
+  // produce thousands of errors and a permanently red pipeline, which teaches
+  // everyone to ignore it.
+  //
+  // They join one at a time. When you touch a root file, add "// @ts-check" to
+  // its top, add its filename to this array, and fix what it reports. This
+  // array only ever grows; a file that entered the list never leaves it.
+  "include": ["src/**/*.js", "tests/**/*.js", "scripts/**/*.mjs"],
+
+  "exclude": [
+    "node_modules",
+    "vendor",
+    "_site",
+    "coverage",
+    // Deno source: different runtime, different globals, checked by `deno check`
+    // rather than by tsc.
+    "supabase/functions"
+  ]
+}

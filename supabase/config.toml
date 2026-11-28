@@ -1,0 +1,124 @@
+# Supabase CLI project config — lets `supabase link`/`db push`/`functions deploy`
+# target this project from CI (see .github/workflows/deploy-supabase.yml).
+# project_id is the public project ref (same one in supabase-client.js's
+# SUPABASE_URL), not a secret.
+project_id = "nexus-homolog-unset"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+[functions]
+[functions.analyze-document]
+verify_jwt = true
+
+[functions.classify-document]
+verify_jwt = true
+
+[functions.project-financial]
+verify_jwt = true
+
+[functions.cfo-chat]
+verify_jwt = true
+
+[functions.invite-user]
+verify_jwt = true
+
+[functions.delete-user]
+verify_jwt = true
+
+[functions.classify-transactions]
+verify_jwt = true
+
+[functions.impersonate-user]
+verify_jwt = true
+
+[functions.correct-transaction-classification]
+verify_jwt = true
+
+[functions.group-transactions]
+verify_jwt = true
+
+# Declaradas explicitamente para não herdarem o padrão em silêncio. Os valores
+# abaixo espelham o que está aplicado em produção hoje (verificado via API de
+# Edge Functions), então declará-los não muda comportamento nenhum.
+[functions.delete-organization]
+verify_jwt = true
+
+[functions.scheduled-refresh]
+verify_jwt = true
+
+[functions.user-access-links]
+verify_jwt = true
+
+# Cadastro por auto-atendimento e webhook do Asaas: as duas rotas sao chamadas
+# sem sessao (uma pela pagina publica de cadastro, outra pelo servidor do
+# Asaas), entao nao ha JWT para verificar. Cada uma tem a propria porta:
+# `signup` so grava um cadastro que nao da acesso a nada, e `asaas-webhook`
+# exige o header `asaas-access-token`.
+[functions.signup]
+verify_jwt = false
+
+[functions.asaas-webhook]
+verify_jwt = false
+
+[functions.billing]
+verify_jwt = true
+
+[functions.pluggy-connect-token]
+verify_jwt = true
+
+[functions.pluggy-sync-item]
+verify_jwt = true
+
+[functions.pluggy-disconnect-item]
+verify_jwt = true
+
+[functions.pluggy-webhook]
+verify_jwt = false
+
+[functions.sync-integrations]
+verify_jwt = true
+
+[functions.match-erp-payments]
+verify_jwt = true
+
+# O projeto nasceu com o padrão do painel, http://localhost:3000. O link do
+# convite caía nesse endereço e o navegador recusava a conexão. O portal
+# publicado é o GitHub Pages abaixo; localhost:4173 continua válido para
+# quem roda o site na máquina.
+[auth]
+site_url = "https://homolog.profinlab.com.br/"
+additional_redirect_urls = [
+  "https://homolog.profinlab.com.br/**",
+  "https://newlevelenterprise.github.io/profin-portal-homolog/**",
+  "http://localhost:4173/**",
+  "http://127.0.0.1:4173/**",
+]
+
+# Convite, recuperação e magic link saem pelo Auth, que ignora RESEND_API_KEY.
+# A senha SMTP é a mesma chave, lida do ambiente na hora do config push.
+[auth.email.smtp]
+enabled = false
+host = "smtp.resend.com"
+port = 465
+user = "resend"
+pass = "env(RESEND_API_KEY)"
+admin_email = "nao-responda@newlevelbr.com"
+sender_name = "Nexus"
+
+[auth.email.template.invite]
+subject = "Você foi convidado para o Nexus"
+content_path = "./supabase/templates/invite.html"
+

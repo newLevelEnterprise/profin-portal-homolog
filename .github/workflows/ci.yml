@@ -1,0 +1,86 @@
+name: CI
+
+# Nesta cópia para consulta os gatilhos automáticos estão desligados: o
+# workflow só roda se for disparado à mão, e depende de segredos que não
+# existem neste repositório.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, tipos, guardas e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Each step runs on its own so a failure names itself in the checks list,
+      # instead of everyone having to open the log to find out which one broke.
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check (JSDoc + checkJs)
+        run: npm run typecheck
+
+      # No bundler resolves these references, so a renamed or deleted file is a
+      # 404 in the browser and nothing anywhere else.
+      - name: Integridade dos assets
+        run: npm run check:integrity
+
+      # The root scripts share one global scope. This is what stops a function
+      # defined in two files from being silently overwritten on a page that
+      # loads both.
+      - name: Colisão de símbolos globais
+        run: npm run check:collisions
+
+      # A newly invoked function with no source in the repo fails here.
+      - name: Edge Functions versionadas
+        run: npm run check:edge
+
+      - name: Testes unitários e de integração
+        run: npm test
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    # Deliberately non-blocking: the session-guard tests need to reach the
+    # Supabase project itself, so an outage outside this repository would
+    # otherwise hold up every merge. The `verify` job above is the one that
+    # gates.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run test:e2e
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

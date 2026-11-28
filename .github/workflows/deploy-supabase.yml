@@ -1,0 +1,76 @@
+name: Deploy Supabase (migrations + edge functions)
+
+# Nesta cópia para consulta os gatilhos automáticos estão desligados: o
+# workflow só roda se for disparado à mão, e depende de segredos que não
+# existem neste repositório.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Recusar o projeto de produção
+        run: node scripts/assert-homolog-target.mjs "$SUPABASE_PROJECT_REF"
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.HOMOLOG_SUPABASE_PROJECT_REF }}
+
+      - name: Link project
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.HOMOLOG_SUPABASE_PROJECT_REF }}
+
+      # --include-all é necessário desde a migration de baseline
+      # (20260101000000_baseline_tabelas_nao_versionadas.sql). Ela recebeu um
+      # timestamp anterior às demais de propósito: as tabelas que ela cria são
+      # pré-requisito de 39 migrations posteriores, então numa base nova ela
+      # precisa rodar primeiro. Sem esta flag o CLI recusa aplicar uma migration
+      # anterior à última já registrada no histórico remoto.
+      #
+      # É seguro porque toda migration deste repositório é idempotente
+      # (`if not exists`, `create or replace`).
+      - name: Push database migrations
+        run: supabase db push --include-all
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.HOMOLOG_SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.HOMOLOG_SUPABASE_PROJECT_REF }}
+
+      - name: Ligar o bloqueio de integrações externas
+        run: supabase secrets set HOMOLOG_DISABLE_EXTERNAL=1 --project-ref "$SUPABASE_PROJECT_REF"
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.HOMOLOG_SUPABASE_PROJECT_REF }}
+
+      # Publica exatamente as funções listadas em supabase/deployed-functions.txt,
+      # e não tudo que existe em supabase/functions/. O motivo está no cabeçalho
+      # daquele arquivo: seis funções rodam em produção sem fonte no repositório
+      # e trazer o código delas para cá não pode implicar
+      # republicar por cima da versão que está no ar.
+      #
+      # `npm run check:edge` barra o PR se um diretório novo não estiver nem na
+      # lista nem na allowlist de "versionada mas não publicada".
+      - name: Deploy edge functions
+        run: |
+          set -euo pipefail
+          grep -v '^[[:space:]]*#' supabase/deployed-functions.txt \
+            | grep -v '^[[:space:]]*$' \
+            | while read -r fn; do
+                echo "::group::deploy $fn"
+                supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF"
+                echo "::endgroup::"
+              done
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.HOMOLOG_SUPABASE_PROJECT_REF }}

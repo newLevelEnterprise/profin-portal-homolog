@@ -1,0 +1,35 @@
+{
+  "name": "portal-cfo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Portal financeiro ProFin Lab — centraliza dados financeiros e apura DRE, Balanco e Fluxo de Caixa.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "verify": "npm run lint && npm run typecheck && npm run check:integrity && npm run check:collisions && npm run check:edge && npm test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "check:integrity": "node scripts/check-integrity.mjs",
+    "check:collisions": "node scripts/check-collisions.mjs",
+    "check:edge": "node scripts/check-edge-functions.mjs",
+    "stage": "node scripts/stage-site.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "@playwright/test": "^1.48.0",
+    "@types/node": "^26.4.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "eslint": "^9.13.0",
+    "globals": "^15.11.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

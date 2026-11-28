@@ -1,0 +1,80 @@
+name: Deploy to GitHub Pages
+
+# Nesta cópia para consulta os gatilhos automáticos estão desligados: o
+# workflow só roda se for disparado à mão, e depende de segredos que não
+# existem neste repositório.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  # The site is deployed as-is, so anything that reaches production without
+  # passing the checks is a change nobody verified. Deploy waits on them.
+  verify:
+    name: Verificação pré-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run check:integrity
+      - run: npm run check:collisions
+      - run: npm run check:edge
+      - run: npm test
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # This used to upload the repository root verbatim, which published
+      # everything the repo happens to contain. That was harmless while the
+      # repo held only site files; it stopped being harmless the moment the
+      # repo held internal documentation, which must never be served at a
+      # public URL.
+      #
+      # The staging script works from an allowlist, so a new page ships
+      # automatically while a new tooling directory never does.
+      - name: Montar o diretório publicado
+        run: npm run stage
+
+      # A file dropped by staging is a blank page in production. Check the copy
+      # that ships, not the source tree it was built from.
+      - name: Conferir a integridade do que será publicado
+        run: node scripts/check-integrity.mjs _site
+
+      - name: Recusar o Supabase de produção no site publicado
+        run: node --input-type=module -e "import {readFileSync} from 'node:fs'; const s=readFileSync('_site/supabase-client.js','utf8'); if (/SUPABASE_URL = \"https:\\/\\/xsdsfgvwwotxwibrsmnt/.test(s)) { console.error('Bloqueado: o site aponta para produção.'); process.exit(1); } console.log('Site sem URL de produção.');"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

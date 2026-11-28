@@ -1,0 +1,36 @@
+# Edge Functions que o CI publica, uma por linha.
+#
+# Por que uma lista explícita em vez de `supabase functions deploy` sem
+# argumentos: existir no git e estar publicado em produção são duas coisas
+# diferentes: commitar o código de uma função não pode implicar republicá-la
+# por cima da versão que está no ar.
+#
+# Com esta lista, commitar uma função é um ato documental: ela entra no git,
+# com histórico e revisão, e só passa a ser publicada quando alguém adiciona o
+# nome aqui de propósito.
+#
+# `npm run check:edge` falha se um diretório em supabase/functions/ não estiver
+# nem nesta lista nem em VERSIONED_NOT_DEPLOYED (scripts/check-edge-functions.mjs).
+
+analyze-document
+cfo-chat
+classify-document
+classify-transactions
+correct-transaction-classification
+delete-organization
+delete-user
+group-transactions
+impersonate-user
+invite-user
+project-financial
+scheduled-refresh
+user-access-links
+asaas-webhook
+billing
+signup
+match-erp-payments
+pluggy-connect-token
+pluggy-sync-item
+pluggy-disconnect-item
+pluggy-webhook
+sync-integrations
