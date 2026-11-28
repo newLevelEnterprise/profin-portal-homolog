@@ -3,7 +3,7 @@ name: Deploy to GitHub Pages
 # Nesta cópia para consulta os gatilhos automáticos estão desligados: o
 # workflow só roda se for disparado à mão, e depende de segredos que não
 # existem neste repositório.
-on:
+"on":
   workflow_dispatch:
 
 permissions:
@@ -68,7 +68,7 @@ jobs:
         run: node scripts/check-integrity.mjs _site
 
       - name: Recusar o Supabase de produção no site publicado
-        run: node --input-type=module -e "import {readFileSync} from 'node:fs'; const s=readFileSync('_site/supabase-client.js','utf8'); if (/SUPABASE_URL = \"https:\\/\\/xsdsfgvwwotxwibrsmnt/.test(s)) { console.error('Bloqueado: o site aponta para produção.'); process.exit(1); } console.log('Site sem URL de produção.');"
+        run: node scripts/assert-published-client.mjs
 
       - uses: actions/configure-pages@v5
 

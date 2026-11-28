@@ -3,7 +3,7 @@ name: CI
 # Nesta cópia para consulta os gatilhos automáticos estão desligados: o
 # workflow só roda se for disparado à mão, e depende de segredos que não
 # existem neste repositório.
-on:
+"on":
   workflow_dispatch:
 
 concurrency:
