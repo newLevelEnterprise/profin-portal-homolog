@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+/** @param {string} path */
 function source(path) {
   return readFileSync(new URL(path, import.meta.url), "utf8");
 }

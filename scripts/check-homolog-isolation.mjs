@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+/** @param {string} path */
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const client = read("../supabase-client.js");
 const workflow = read("../.github/workflows/deploy-supabase.yml");
