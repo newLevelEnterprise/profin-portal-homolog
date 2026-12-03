@@ -23,9 +23,16 @@
  * Datas são sempre "YYYY-MM-DD", comparadas como texto.
  */
 
+import {
+  natureBreakdown as natureBreakdownWithConciliation,
+  summarizeWithConciliation,
+  signedContributions,
+} from "./cluster-conciliation.js";
+
 /** @typedef {"day" | "week" | "month" | "year"} Granularity */
 
 export const GRANULARITIES = /** @type {const} */ (["day", "week", "month", "year"]);
+export { summarizeWithConciliation, signedContributions };
 
 /** Teto de barras no gráfico: um ano em dias ainda cabe, dez anos não. */
 export const MAX_BUCKETS = 400;
@@ -167,11 +174,17 @@ export function sumBalances(balances) {
 
 /**
  * Entradas, saídas e quantidade de cada, pelo valor efetivo.
- * @template T
+ * Com `categoriesById`, as classificações com conciliação entram pelo líquido.
+ *
+ * @template {{ cluster_label?: string | null, cluster_category_id?: string | null }} T
  * @param {ReadonlyArray<T>} transactions
  * @param {(t: T) => number} amountOf
+ * @param {ReadonlyMap<string, { name?: string | null, conciliacao?: boolean | null }> | Record<string, { name?: string | null, conciliacao?: boolean | null }> | null | undefined} [categoriesById]
  */
-export function summarize(transactions, amountOf) {
+export function summarize(transactions, amountOf, categoriesById) {
+  if (categoriesById) {
+    return summarizeWithConciliation(transactions, amountOf, categoriesById);
+  }
   let entradas = 0;
   let saidas = 0;
   let recebimentos = 0;
@@ -193,16 +206,17 @@ export function summarize(transactions, amountOf) {
  * Uma linha por intervalo: entradas e saídas efetivas e o saldo do banco no
  * fim do intervalo.
  *
- * @template {{ date: string }} T
+ * @template {{ date: string, cluster_category_id?: string | null, cluster_label?: string | null }} T
  * @param {{
  *   transactions: ReadonlyArray<T>,
  *   accounts: ReadonlyArray<CashAccount>,
  *   movements: ReadonlyArray<RawMovement>,
  *   from: string, to: string, granularity: Granularity,
  *   amountOf: (t: T) => number,
+ *   categoriesById?: ReadonlyMap<string, { name?: string | null, conciliacao?: boolean | null }> | Record<string, { name?: string | null, conciliacao?: boolean | null }> | null,
  * }} input
  */
-export function buildSeries({ transactions, accounts, movements, from, to, granularity, amountOf }) {
+export function buildSeries({ transactions, accounts, movements, from, to, granularity, amountOf, categoriesById = null }) {
   const buckets = bucketsBetween(from, to, granularity);
   const balances = balancesAt(accounts, movements, to);
   const cashIds = new Set(balances.keys());
@@ -210,13 +224,21 @@ export function buildSeries({ transactions, accounts, movements, from, to, granu
   /** @type {Map<string, { entradas: number, saidas: number, bankNet: number }>} */
   const byKey = new Map(buckets.map((b) => [b.key, { entradas: 0, saidas: 0, bankNet: 0 }]));
 
+  /** @type {Map<string, T[]>} */
+  const txsByBucket = new Map(buckets.map((b) => [b.key, []]));
   for (const t of transactions) {
     if (t.date < from || t.date > to) continue;
-    const row = byKey.get(bucketKeyFor(t.date, granularity));
+    const key = bucketKeyFor(t.date, granularity);
+    const list = txsByBucket.get(key);
+    if (list) list.push(t);
+  }
+  for (const [key, list] of txsByBucket) {
+    const row = byKey.get(key);
     if (!row) continue;
-    const amount = amountOf(t);
-    if (amount > 0) row.entradas += amount;
-    else if (amount < 0) row.saidas += -amount;
+    for (const contribution of signedContributions(list, amountOf, categoriesById)) {
+      if (contribution.amount > 0) row.entradas += contribution.amount;
+      else if (contribution.amount < 0) row.saidas += -contribution.amount;
+    }
   }
   for (const m of movements) {
     if (!m.accountId || !cashIds.has(m.accountId) || m.date < from || m.date > to) continue;
@@ -245,35 +267,16 @@ export function buildSeries({ transactions, accounts, movements, from, to, granu
 
 /**
  * Natureza em dois níveis: Entradas/Saídas → cluster.
- * @template {{ cluster_label?: string | null }} T
+ * Com `categoriesById`, aplica conciliação por classificação quando a flag
+ * `conciliacao` está ligada (ver cluster-conciliation.js).
+ *
+ * @template {{ cluster_label?: string | null, cluster_category_id?: string | null }} T
  * @param {ReadonlyArray<T>} transactions
  * @param {(t: T) => number} amountOf
+ * @param {ReadonlyMap<string, { name?: string | null, conciliacao?: boolean | null }> | Record<string, { name?: string | null, conciliacao?: boolean | null }> | null | undefined} [categoriesById]
  */
-export function natureBreakdown(transactions, amountOf) {
-  const entrada = { side: "entrada", label: "Entradas", total: 0, count: 0, clusters: /** @type {Map<string, { label: string, total: number, count: number, transactions: T[] }>} */ (new Map()) };
-  const saida = { side: "saida", label: "Saídas", total: 0, count: 0, clusters: /** @type {Map<string, { label: string, total: number, count: number, transactions: T[] }>} */ (new Map()) };
-  const sides = [entrada, saida];
-  for (const t of transactions) {
-    const amount = amountOf(t);
-    if (!amount) continue;
-    const side = amount > 0 ? entrada : saida;
-    const label = (t.cluster_label ?? "").trim() || "Sem classificação";
-    const key = label.toLocaleLowerCase("pt-BR");
-    const cluster = side.clusters.get(key) ?? { label, total: 0, count: 0, transactions: [] };
-    cluster.total += Math.abs(amount);
-    cluster.count += 1;
-    cluster.transactions.push(t);
-    side.clusters.set(key, cluster);
-    side.total += Math.abs(amount);
-    side.count += 1;
-  }
-  return sides.map((s) => ({
-    side: s.side,
-    label: s.label,
-    total: s.total,
-    count: s.count,
-    clusters: [...s.clusters.values()].sort((a, b) => b.total - a.total),
-  }));
+export function natureBreakdown(transactions, amountOf, categoriesById) {
+  return natureBreakdownWithConciliation(transactions, amountOf, categoriesById);
 }
 
 /**
